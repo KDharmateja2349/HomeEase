@@ -7,9 +7,12 @@ pipeline {
   agent any
   options { timestamps(); timeout(time: 15, unit: 'MINUTES') }
   stages {
-    stage('Checkout') {
-      steps { git branch: 'main', url: 'https://github.com/<YOUR_GITHUB_USERNAME>/HomeEase.git' }   // <- change this URL
+   stage('Checkout') {
+    steps {
+        git branch: 'main',
+            url: 'https://github.com/KDharmateja2349/HomeEase.git'
     }
+}
     stage('Build') {
       steps { dir('maven-demo') { script { run('mvn -B clean compile') } } }
     }
