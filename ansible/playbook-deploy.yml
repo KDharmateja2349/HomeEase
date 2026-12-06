@@ -1,0 +1,49 @@
+# Experiment 10 (part 2) - deploy HomeEase with Docker Compose through Ansible, then verify it with a health check.
+# Needs Docker Desktop running (WSL integration enabled). Run:  ansible-playbook playbook-deploy.yml
+- name: Deploy HomeEase with Docker Compose
+  hosts: homeease
+  vars:
+    project_dir: "{{ playbook_dir }}/.."
+    jwt_secret: "{{ lookup('env', 'JWT_SECRET') | default('ansible-demo-secret-change-me', true) }}"
+  environment:
+    JWT_SECRET: "{{ jwt_secret }}"
+    DEPLOY_ENV: ansible
+    BUILD_NUMBER: ansible-1
+  tasks:
+    - name: Check that Docker is available
+      ansible.builtin.command: docker --version
+      register: docker_out
+      changed_when: false
+
+    - name: Show the Docker version
+      ansible.builtin.debug:
+        var: docker_out.stdout
+
+    - name: Validate the compose file
+      ansible.builtin.command: docker compose config --quiet
+      args:
+        chdir: "{{ project_dir }}"
+      changed_when: false
+
+    - name: Build and start the containers
+      ansible.builtin.command: docker compose up --build -d
+      args:
+        chdir: "{{ project_dir }}"
+
+    - name: Wait until the backend health check answers UP
+      ansible.builtin.uri:
+        url: http://localhost:5000/api/health
+        return_content: true
+      register: health
+      until: health.status == 200 and ('UP' in health.content)
+      retries: 30
+      delay: 5
+
+    - name: Show the health result
+      ansible.builtin.debug:
+        var: health.json
+
+    - name: Check the frontend
+      ansible.builtin.uri:
+        url: "http://localhost:{{ lookup('env', 'FRONTEND_PORT') | default('80', true) }}/"
+        status_code: 200

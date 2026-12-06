@@ -1,0 +1,56 @@
+# Experiment 10 (part 1) - configure the machine: install the tools HomeEase needs, create folders, write a config file.
+# Run:  ansible-playbook playbook-setup.yml --ask-become-pass
+- name: Configure the HomeEase build/deploy machine
+  hosts: homeease
+  become: true
+  vars:
+    app_user: "{{ lookup('env', 'USER') }}"
+    app_dir: /opt/homeease
+    packages: [git, curl, wget, unzip, openjdk-21-jdk, maven]
+    app_version: "1.0.0"
+  tasks:
+    - name: Update the apt package index
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install required packages
+      ansible.builtin.apt:
+        name: "{{ packages }}"
+        state: present
+
+    - name: Create the application folder
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: "{{ app_user }}"
+        mode: "0755"
+
+    - name: Write the application config file (idempotent - only changes when the content changes)
+      ansible.builtin.copy:
+        dest: "{{ app_dir }}/homeease.conf"
+        owner: "{{ app_user }}"
+        mode: "0640"
+        content: |
+          # Managed by Ansible - do not edit by hand
+          APP_NAME=HomeEase
+          APP_VERSION={{ app_version }}
+          DEPLOY_ENV=ansible
+
+    - name: Check the Java version
+      ansible.builtin.command: java -version
+      register: java_out
+      changed_when: false
+
+    - name: Show the Java version
+      ansible.builtin.debug:
+        msg: "{{ java_out.stderr_lines | default(java_out.stdout_lines) }}"
+
+    - name: Check the Maven version
+      ansible.builtin.command: mvn -version
+      register: mvn_out
+      changed_when: false
+
+    - name: Show the Maven version
+      ansible.builtin.debug:
+        msg: "{{ mvn_out.stdout_lines[0] }}"

@@ -1,0 +1,8 @@
+# Stops the Docker Compose stack (volume is kept). Run:  ansible-playbook playbook-cleanup.yml
+- name: Stop HomeEase
+  hosts: homeease
+  tasks:
+    - name: docker compose down
+      ansible.builtin.command: docker compose down
+      args:
+        chdir: "{{ playbook_dir }}/.."

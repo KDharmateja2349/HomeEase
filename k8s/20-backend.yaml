@@ -1,0 +1,63 @@
+# Express API. Starts with 1 replica (it seeds the demo data on first start); scale it later with kubectl / HPA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: homeease
+  labels: { app: backend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      containers:
+        - name: backend
+          image: homeease/backend:1
+          imagePullPolicy: IfNotPresent      # use the image loaded into the cluster; do not pull from Docker Hub
+          ports:
+            - containerPort: 5000
+          env:
+            - { name: PORT, value: "5000" }
+            - { name: MONGO_URI, value: "mongodb://mongo:27017/homeease" }
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: homeease-secret, key: JWT_SECRET }
+            - { name: APP_NAME, value: "HomeEase" }
+            - { name: APP_VERSION, value: "1.0.0" }
+            - { name: DEPLOY_ENV, value: "kubernetes" }
+            - { name: BUILD_NUMBER, value: "k8s-1" }
+            - { name: GIT_COMMIT, value: "local" }
+            - name: POD_NAME                  # shows which pod answered (visible in the logs)
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+          readinessProbe:
+            httpGet: { path: /api/health, port: 5000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: { path: /api/health, port: 5000 }
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000                   # the "node" user of the node:20-alpine image
+          resources:                          # CPU request is REQUIRED for the autoscaler (HPA)
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend            # the Nginx config of the frontend proxies /api to http://backend:5000
+  namespace: homeease
+spec:
+  selector: { app: backend }
+  ports:
+    - port: 5000
+      targetPort: 5000

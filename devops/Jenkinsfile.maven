@@ -1,0 +1,34 @@
+// Experiment 6 - simple CI pipeline (Checkout > Build > Test > Package > Archive > e-mail).
+// Works on a Linux Jenkins (sh) AND on a Windows Jenkins (bat): the helper "run" picks the right one.
+// Use it as the "Pipeline script" of a Pipeline job, or as "Pipeline script from SCM" with Script Path = devops/Jenkinsfile.maven
+def run(String cmd) { if (isUnix()) { sh cmd } else { bat cmd } }
+
+pipeline {
+  agent any
+  options { timestamps(); timeout(time: 15, unit: 'MINUTES') }
+  stages {
+    stage('Checkout') {
+      steps { git branch: 'main', url: 'https://github.com/<YOUR_GITHUB_USERNAME>/HomeEase.git' }   // <- change this URL
+    }
+    stage('Build') {
+      steps { dir('maven-demo') { script { run('mvn -B clean compile') } } }
+    }
+    stage('Test') {
+      steps { dir('maven-demo') { script { run('mvn -B test') } } }
+      post { always { junit 'maven-demo/target/surefire-reports/*.xml' } }
+    }
+    stage('Package') {
+      steps { dir('maven-demo') { script { run('mvn -B package -DskipTests') } } }
+    }
+  }
+  post {
+    success {
+      archiveArtifacts artifacts: 'maven-demo/target/*.jar', fingerprint: true
+      // e-mail needs SMTP configured under Manage Jenkins > System (see the guide). Remove if you have not set it up.
+      mail to: 'YOUR_EMAIL@gmail.com', subject: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER}", body: "Build passed.\n${env.BUILD_URL}"
+    }
+    failure {
+      mail to: 'YOUR_EMAIL@gmail.com', subject: "FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}", body: "Build failed.\n${env.BUILD_URL}console"
+    }
+  }
+}
